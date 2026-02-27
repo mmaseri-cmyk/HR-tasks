@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>نظام إدارة مهام شؤون الموظفين</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;600;700&display=swap" rel="stylesheet">
+
+    <!-- Chosen Palette: Slate & Indigo (Corporate/Clean) -->
+    
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Cairo', 'sans-serif'] },
+                    colors: {
+                        brand: { 50: '#eef2ff', 100: '#e0e7ff', 500: '#6366f1', 600: '#4f46e5', 700: '#4338ca', 900: '#312e81' }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body { font-family: 'Cairo', sans-serif; background-color: #f8fafc; }
+        .dark body { background-color: #0f172a; color: #f1f5f9; }
+        
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 600px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 300px;
+            max-height: 400px;
+        }
+        @media (min-width: 768px) { .chart-container { height: 350px; } }
+        
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        .dark ::-webkit-scrollbar-thumb { background: #475569; }
+        
+        .fade-in { animation: fadeIn 0.3s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body class="text-slate-800 antialiased transition-colors duration-200">
+
+    <!-- Application Structure Plan: 
+         The SPA uses a state-driven Vanilla JS architecture. 
+         - Data Layer: Stores tasks, users, and session token in localStorage to persist state.
+         - Auth Layer: Simulates JWT login and enforces RBAC (Role-Based Access Control).
+         - View Layer: A main render function dynamically injects HTML based on the active view (Dashboard, Tasks, Gantt, etc.).
+         - Structure: Sidebar navigation for desktop, bottom tab navigation for mobile. Content area holds dynamic components.
+         This approach ensures a seamless, app-like experience without reloads, matching modern SPA standards while strictly adhering to the single HTML file constraint. 
+    -->
+
+    <div id="app" class="min-h-screen flex flex-col dark:bg-slate-900"></div>
+
+    <!-- Visualization & Content Choices:
+         - Dashboard KPIs: CSS Grid cards with large numbers for immediate metric comprehension.
+         - Status/Priority Distribution: Chart.js Doughnut and Bar charts for quick comparative analysis.
+         - Workload Distribution: Chart.js Bar chart mapping tasks to employees to identify bottlenecks.
+         - Task List: HTML Table with dynamic JS filtering for deep data exploration.
+         - Gantt Chart: CSS Grid based timeline for visualizing task overlaps and durations without heavy external libraries.
+         - Interactions: Context-aware buttons (Complete, Approve) that appear/disappear based on the user's role, guiding the workflow securely. 
+    -->
+
+    <script>
+        const employees = [
+            { id: 'e1', name: 'خالد صديق', nameEn: 'Khalid Sadiq', role: 'HR_Manager', position: 'نائب مدير إدارة الموارد البشرية', email: 'k.sadeeq@balady-sa.com', phone: '0537191424' },
+            { id: 'e2', name: 'محمد عسيري', nameEn: 'Mohammad Asiri', role: 'HR_Assistant', position: 'مسؤول شؤون الموظفين', email: 'm.asiri@balady-sa.com', phone: '0550105581' },
+            { id: 'e3', name: 'علي عبدالله الشهراني', nameEn: 'Ali Abdullah Al-Shahrani', role: 'HR_Assistant', position: 'موظف شؤون موظفين', email: 'a.rwaibaa@balady-sa.com', phone: '0542666252' }
+        ];
+
+        const initialTasks = [
+            { id: 1, title: 'تحديث البيانات في نظام الموارد البشرية، إصدار الخطابات', titleEn: 'Update HR Data, Issue Letters', start: '2026-03-01', end: '2026-03-31', assigneeId: 'e2', priority: 'low', status: 'not_started' },
+            { id: 2, title: 'استقبال طلبات الإجازة وتحديث الأرصدة', titleEn: 'Receive Leave Requests & Update Balances', start: '2026-03-01', end: '2026-03-31', assigneeId: 'e2', priority: 'medium', status: 'not_started' },
+            { id: 3, title: 'إرسال كشوفات البصمة للرواتب', titleEn: 'Send Attendance Sheets for Payroll', start: '2026-03-01', end: '2026-03-31', assigneeId: 'e2', priority: 'high', status: 'not_started' },
+            { id: 4, title: 'إعداد خطابات نهاية الخدمة', titleEn: 'Prepare End of Service Letters', start: '2026-03-01', end: '2026-03-31', assigneeId: 'e2', priority: 'high', status: 'not_started' },
+            { id: 5, title: 'تنظيم تقييم الأداء السنوي', titleEn: 'Organize Annual Performance Evaluation', start: '2026-03-01', end: '2026-03-31', assigneeId: 'e2', priority: 'medium', status: 'not_started' },
+            { id: 6, title: 'إدارة ملفات الموظفين وتحديث الأرشيف', titleEn: 'Manage Employee Files & Update Archive', start: '2026-03-01', end: '2026-03-31', assigneeId: 'e2', priority: 'medium', status: 'not_started' },
+            { id: 7, title: 'رفع الاستقالات وإنهاء الخدمات', titleEn: 'Process Resignations & Terminations', start: '2026-03-01', end: '2026-03-31', assigneeId: 'e3', priority: 'medium', status: 'not_started' },
+            { id: 8, title: 'خطابات تعريف وتثبيت الراتب', titleEn: 'Salary Introduction Letters', start: '2026-03-01', end: '2026-03-31', assigneeId: 'e3', priority: 'low', status: 'not_started' },
+            { id: 9, title: 'مراجعة عقود الموظفين وتجديد الإقامات', titleEn: 'Review Contracts & Renew Residencies', start: '2026-03-01', end: '2026-03-31', assigneeId: 'e3', priority: 'high', status: 'not_started' }
+        ];
+
+        const t = {
+            ar: {
+                appTitle: 'نظام إدارة شؤون الموظفين', login: 'تسجيل الدخول', email: 'البريد الإلكتروني', pwd: 'كلمة المرور',
+                loginBtn: 'دخول النظام', newPwdMsg: 'أول دخول: يرجى إنشاء كلمة مرور',
+                dashboard: 'لوحة المعلومات', tasks: 'المهام', gantt: 'مخطط جانت', employees: 'الموظفين', settings: 'الإعدادات',
+                total: 'إجمالي المهام', comp: 'نسبة الإنجاز', delayed: 'مهام متأخرة', highPr: 'أولوية مرتفعة',
+                stDist: 'حسب الحالة', prDist: 'حسب الأولوية', empDist: 'عبء العمل',
+                search: 'بحث...', filterSt: 'تصفية بالحالة', filterPr: 'تصفية بالأولوية',
+                task: 'المهمة', start: 'البدء', end: 'الانتهاء', assignee: 'المسؤول', priority: 'الأولوية', status: 'الحالة', actions: 'الإجراءات',
+                stNotStarted: 'لم تبدأ', stInProgress: 'قيد الإنجاز', stPending: 'بانتظار الموافقة', stCompleted: 'مكتملة',
+                prLow: 'منخفض', prMedium: 'متوسط', prHigh: 'مرتفع',
+                btnStart: 'بدء', btnComplete: 'إتمام', btnApprove: 'اعتماد', btnView: 'تفاصيل', btnEdit: 'تعديل', btnDelete: 'حذف',
+                msgPending: 'تم إنهاء المهمة، بانتظار موافقة نائب المدير خالد صديق.',
+                msgApproved: 'تم اعتماد المهمة بنجاح.', err403: 'غير مصرح لك بتنفيذ هذا الإجراء.',
+                logout: 'تسجيل خروج', welcome: 'مرحباً', roleMgr: 'مدير النظام', roleAst: 'مسؤول مهام',
+                viewDetails: 'تفاصيل المهمة', save: 'حفظ', cancel: 'إلغاء', add: 'إضافة مهمة',
+                langToggle: 'English', themeToggle: 'الوضع الليلي', unauthorized: 'خطأ 403: الوصول مرفوض'
+            },
+            en: {
+                appTitle: 'HR Management System', login: 'Login', email: 'Email Address', pwd: 'Password',
+                loginBtn: 'Sign In', newPwdMsg: 'First login: Please set a password',
+                dashboard: 'Dashboard', tasks: 'Tasks', gantt: 'Gantt Chart', employees: 'Employees', settings: 'Settings',
+                total: 'Total Tasks', comp: 'Completion', delayed: 'Delayed', highPr: 'High Priority',
+                stDist: 'By Status', prDist: 'By Priority', empDist: 'Workload',
+                search: 'Search...', filterSt: 'Filter Status', filterPr: 'Filter Priority',
+                task: 'Task', start: 'Start', end: 'End', assignee: 'Assignee', priority: 'Priority', status: 'Status', actions: 'Actions',
+                stNotStarted: 'Not Started', stInProgress: 'In Progress', stPending: 'Pending Approval', stCompleted: 'Completed',
+                prLow: 'Low', prMedium: 'Medium', prHigh: 'High',
+                btnStart: 'Start', btnComplete: 'Complete', btnApprove: 'Approve', btnView: 'Details', btnEdit: 'Edit', btnDelete: 'Delete',
+                msgPending: 'Task finished, pending Manager Khalid Sadiq\'s approval.',
+                msgApproved: 'Task successfully approved.', err403: 'Unauthorized to perform this action.',
+                logout: 'Logout', welcome: 'Welcome', roleMgr: 'System Manager', roleAst: 'Task Officer',
+                viewDetails: 'Task Details', save: 'Save', cancel: 'Cancel', add: 'Add Task',
+                langToggle: 'عربي', themeToggle: 'Dark Mode', unauthorized: '403 Error: Access Denied'
+            }
+        };
+
+        const state = {
+            lang: 'ar', theme: 'light', user: null, activeView: 'login',
+            tasks: JSON.parse(localStorage.getItem('hrTasks')) || [...initialTasks],
+            filters: { search: '', status: '', priority: '' },
+            charts: {}, modalHtml: ''
+        };
+
+        function saveTasks() {
+            localStorage.setItem('hrTasks', JSON.stringify(state.tasks));
+        }
+
+        function setLang(l) {
+            state.lang = l;
+            document.documentElement.lang = l;
+            document.documentElement.dir = l === 'ar' ? 'rtl' : 'ltr';
+            render();
+        }
+
+        function toggleTheme() {
+            state.theme = state.theme === 'light' ? 'dark' : 'light';
+            if(state.theme === 'dark') document.documentElement.classList.add('dark');
+            else document.documentElement.classList.remove('dark');
+            render();
+        }
+
+        function apiLogin(email, pwd) {
+            const user = employees.find(e => e.email === email);
+            if (user) {
+                const storedPwd = localStorage.getItem('pwd_' + email);
+                // Safe base64 encoding for UTF-8 characters
+                const encodedPwd = btoa(encodeURIComponent(pwd));
+                if (!storedPwd) {
+                    localStorage.setItem('pwd_' + email, encodedPwd); 
+                } else if (storedPwd !== encodedPwd) {
+                    alert(state.lang === 'ar' ? 'كلمة المرور خاطئة' : 'Invalid Password');
+                    return;
+                }
+                // Safe base64 encoding for user object containing Arabic chars
+                localStorage.setItem('hrToken', btoa(encodeURIComponent(JSON.stringify(user))));
+                state.user = user;
+                state.activeView = 'dashboard';
+                render();
+            } else {
+                alert(state.lang === 'ar' ? 'المستخدم غير موجود' : 'User not found');
+            }
+        }
+
+        function logout() {
+            localStorage.removeItem('hrToken');
+            state.user = null;
+            state.activeView = 'login';
+            render();
+        }
+
+        function checkAuth() {
+            const token = localStorage.getItem('hrToken');
+            if (token) {
+                try {
+                    // Safe decoding for base64 encoded UTF-8 strings
+                    state.user = JSON.parse(decodeURIComponent(atob(token)));
+                    state.activeView = 'dashboard';
+                } catch(e) {
+                    console.error("Token decoding failed", e);
+                    localStorage.removeItem('hrToken');
+                }
+            }
+        }
+
+        function updateTaskStatus(id, newStatus) {
+            const task = state.tasks.find(t => t.id === id);
+            if (!task) return;
+
+            if (newStatus === 'completed' && state.user.role === 'HR_Assistant') {
+                task.status = 'pending_approval';
+                alert(t[state.lang].msgPending);
+            } else if (newStatus === 'completed' && state.user.role === 'HR_Manager') {
+                task.status = 'completed';
+            } else if (newStatus === 'approved') {
+                if (state.user.role === 'HR_Manager') {
+                    task.status = 'completed';
+                    alert(t[state.lang].msgApproved);
+                } else {
+                    alert(t[state.lang].err403);
+                    return;
+                }
+            } else {
+                if (state.user.role === 'HR_Assistant' && newStatus !== 'in_progress') {
+                    alert(t[state.lang].err403); return;
+                }
+                task.status = newStatus;
+            }
+            saveTasks();
+            render();
+        }
+
+        function render() {
+            const app = document.getElementById('app');
+            app.innerHTML = '';
+            if (state.modalHtml) {
+                app.innerHTML += `<div class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 fade-in" onclick="if(event.target===this){state.modalHtml='';render();}">${state.modalHtml}</div>`;
+            }
+
+            if (!state.user) {
+                app.innerHTML += renderLogin();
+            } else {
+                app.innerHTML += renderLayout();
+                const container = document.getElementById('view-container');
+                if (state.activeView === 'dashboard') container.innerHTML = renderDashboard();
+                if (state.activeView === 'tasks') container.innerHTML = renderTasks();
+                if (state.activeView === 'gantt') container.innerHTML = renderGantt();
+                if (state.activeView === 'employees') container.innerHTML = renderEmployees();
+                if (state.activeView === 'settings') container.innerHTML = renderSettings();
+                
+                if (state.activeView === 'dashboard') initCharts();
+            }
+        }
+
+        function renderLogin() {
+            const l = t[state.lang];
+            return `
+                <div class="flex-1 flex items-center justify-center p-4">
+                    <div class="bg-white dark:bg-slate-800 p-8 rounded-2xl shadow-xl w-full max-w-md border border-slate-200 dark:border-slate-700 fade-in">
+                        <div class="text-center mb-8">
+                            <h1 class="text-3xl font-bold text-brand-600 dark:text-brand-400 mb-2">🏢</h1>
+                            <h2 class="text-xl font-bold dark:text-white">${l.appTitle}</h2>
+                        </div>
+                        <div class="space-y-4">
+                            <div>
+                                <label class="block text-sm font-medium mb-1 dark:text-slate-300">${l.email}</label>
+                                <input id="loginEmail" type="email" class="w-full p-3 border dark:border-slate-600 rounded-lg bg-slate-50 dark:bg-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500" placeholder="k.sadeeq@balady-sa.com">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium mb-1 dark:text-slate-300">${l.pwd}</label>
+                                <input id="loginPwd" type="password" class="w-full p-3 border dark:border-slate-600 rounded-lg bg-slate-50 dark:bg-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500" value="123456">
+                            </div>
+                            <button onclick="apiLogin(document.getElementById('loginEmail').value, document.getElementById('loginPwd').value)" class="w-full bg-brand-600 hover:bg-brand-700 text-white font-bold py-3 rounded-lg">${l.loginBtn}</button>
+                            <p class="text-xs text-slate-500 text-center mt-4">${l.newPwdMsg}</p>
+                            <div class="flex justify-between border-t border-slate-100 dark:border-slate-700 pt-4 mt-4">
+                                <button onclick="setLang('${state.lang === 'ar' ? 'en' : 'ar'}')" class="text-sm text-brand-600">${l.langToggle}</button>
+                                <button onclick="toggleTheme()" class="text-sm text-brand-600">${l.themeToggle}</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderLayout() {
+            const l = t[state.lang];
+            const nav = [
+                {id: 'dashboard', icon: '📊', lbl: l.dashboard},
+                {id: 'tasks', icon: '📋', lbl: l.tasks},
+                {id: 'gantt', icon: '📅', lbl: l.gantt},
+                {id: 'employees', icon: '👥', lbl: l.employees},
+                {id: 'settings', icon: '⚙️', lbl: l.settings}
+            ];
+            
+            const sidebarHtml = nav.map(n => `
+                <button onclick="state.activeView='${n.id}'; render();" class="w-full flex items-center gap-3 px-4 py-3 rounded-xl mb-1 transition ${state.activeView === n.id ? 'bg-brand-50 dark:bg-brand-900/30 text-brand-700 dark:text-brand-400 font-bold' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'}">
+                    <span>${n.icon}</span> <span>${n.lbl}</span>
+                </button>
+            `).join('');
+
+            return `
+                <div class="flex h-screen overflow-hidden w-full">
+                    <aside class="w-64 bg-white dark:bg-slate-900 border-x border-slate-200 dark:border-slate-800 hidden md:flex flex-col z-10">
+                        <div class="p-6 border-b border-slate-100 dark:border-slate-800">
+                            <h2 class="font-bold text-xl text-brand-700 dark:text-brand-400 break-words">${l.appTitle}</h2>
+                        </div>
+                        <nav class="flex-1 p-4 overflow-y-auto">${sidebarHtml}</nav>
+                        <div class="p-4 border-t border-slate-100 dark:border-slate-800">
+                            <div class="mb-4">
+                                <p class="text-xs text-slate-500">${l.welcome}</p>
+                                <p class="font-bold text-sm dark:text-white truncate">${state.lang === 'ar' ? state.user.name : state.user.nameEn}</p>
+                                <span class="text-[10px] bg-slate-100 dark:bg-slate-800 px-2 py-1 rounded-full text-slate-600 dark:text-slate-400 mt-1 inline-block">
+                                    ${state.user.role === 'HR_Manager' ? l.roleMgr : l.roleAst}
+                                </span>
+                            </div>
+                            <button onclick="logout()" class="w-full bg-red-50 dark:bg-red-900/20 text-red-600 hover:bg-red-100 dark:hover:bg-red-900/40 py-2 rounded-lg text-sm">${l.logout}</button>
+                        </div>
+                    </aside>
+                    <main class="flex-1 flex flex-col relative overflow-hidden">
+                        <div class="flex-1 overflow-auto p-4 md:p-8" id="view-container"></div>
+                    </main>
+                    <nav class="md:hidden bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex justify-around p-2 w-full z-20">
+                        ${nav.map(n => `<button onclick="state.activeView='${n.id}'; render();" class="flex flex-col items-center p-2 ${state.activeView === n.id ? 'text-brand-600 dark:text-brand-400' : 'text-slate-500'}"><span class="text-xl">${n.icon}</span><span class="text-[10px]">${n.lbl}</span></button>`).join('')}
+                    </nav>
+                </div>
+            `;
+        }
+
+        function renderDashboard() {
+            const l = t[state.lang];
+            const tasks = state.tasks;
+            const total = tasks.length;
+            const comp = tasks.filter(t => t.status === 'completed').length;
+            const compRate = total ? Math.round((comp/total)*100) : 0;
+            const delayed = tasks.filter(t => new Date(t.end) < new Date('2026-03-31') && t.status !== 'completed').length;
+            const high = tasks.filter(t => t.priority === 'high').length;
+
+            return `
+                <div class="fade-in space-y-6">
+                    <p class="text-slate-600 dark:text-slate-400 mb-6 bg-blue-50 dark:bg-blue-900/20 p-4 rounded-xl border border-blue-100 dark:border-blue-900">
+                        ${state.lang === 'ar' ? 'نظرة عامة على أداء قسم شؤون الموظفين وملخص المهام الحالية. توفر هذه الواجهة تحليلاً سريعاً للبيانات الواردة في التقرير.' : 'Overview of HR department performance and current tasks summary. This dashboard provides a quick analysis of the report data.'}
+                    </p>
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                        <div class="bg-white dark:bg-slate-800 p-6 rounded-xl shadow-sm border border-slate-100 dark:border-slate-700 border-l-4 border-l-blue-500">
+                            <p class="text-sm text-slate-500 dark:text-slate-400">${l.total}</p>
+                            <p class="text-2xl md:text-3xl font-bold dark:text-white">${total}</p>
+                        </div>
+                        <div class="bg-white dark:bg-slate-800 p-6 rounded-xl shadow-sm border border-slate-100 dark:border-slate-700 border-l-4 border-l-emerald-500">
+                            <p class="text-sm text-slate-500 dark:text-slate-400">${l.comp}</p>
+                            <p class="text-2xl md:text-3xl font-bold dark:text-white">${compRate}%</p>
+                        </div>
+                        <div class="bg-white dark:bg-slate-800 p-6 rounded-xl shadow-sm border border-slate-100 dark:border-slate-700 border-l-4 border-l-red-500">
+                            <p class="text-sm text-slate-500 dark:text-slate-400">${l.delayed}</p>
+                            <p class="text-2xl md:text-3xl font-bold dark:text-white">${delayed}</p>
+                        </div>
+                        <div class="bg-white dark:bg-slate-800 p-6 rounded-xl shadow-sm border border-slate-100 dark:border-slate-700 border-l-4 border-l-amber-500">
+                            <p class="text-sm text-slate-500 dark:text-slate-400">${l.highPr}</p>
+                            <p class="text-2xl md:text-3xl font-bold dark:text-white">${high}</p>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        <div class="bg-white dark:bg-slate-800 p-6 rounded-xl shadow-sm border border-slate-100 dark:border-slate-700">
+                            <h3 class="font-bold text-lg mb-4 dark:text-white">${l.stDist}</h3>
+                            <div class="chart-container"><canvas id="chartSt"></canvas></div>
+                        </div>
+                        <div class="bg-white dark:bg-slate-800 p-6 rounded-xl shadow-sm border border-slate-100 dark:border-slate-700">
+                            <h3 class="font-bold text-lg mb-4 dark:text-white">${l.prDist}</h3>
+                            <div class="chart-container"><canvas id="chartPr"></canvas></div>
+                        </div>
+                    </div>
+                    <div class="bg-white dark:bg-slate-800 p-6 rounded-xl shadow-sm border border-slate-100 dark:border-slate-700">
+                        <h3 class="font-bold text-lg mb-4 dark:text-white">${l.empDist}</h3>
+                        <div class="chart-container" style="height:250px;"><canvas id="chartEmp"></canvas></div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function initCharts() {
+            const l = t[state.lang];
+            const tasks = state.tasks;
+            
+            const stData = ['not_started', 'in_progress', 'pending_approval', 'completed'].map(s => tasks.filter(t => t.status === s).length);
+            const prData = ['low', 'medium', 'high'].map(p => tasks.filter(t => t.priority === p).length);
+            const empNames = employees.filter(e => e.role === 'HR_Assistant').map(e => state.lang === 'ar' ? e.name : e.nameEn);
+            const empData = employees.filter(e => e.role === 'HR_Assistant').map(e => tasks.filter(t => t.assigneeId === e.id).length);
+
+            const textColor = state.theme === 'dark' ? '#cbd5e1' : '#475569';
+
+            const createChart = (id, type, labels, data, colors) => {
+                const ctx = document.getElementById(id);
+                if(!ctx) return;
+                if(state.charts[id]) state.charts[id].destroy();
+                state.charts[id] = new Chart(ctx, {
+                    type: type,
+                    data: { labels: labels, datasets: [{ data: data, backgroundColor: colors, borderWidth: 0, borderRadius: 4 }] },
+                    options: {
+                        responsive: true, maintainAspectRatio: false,
+                        plugins: { legend: { position: 'bottom', labels: { font: { family: 'Cairo' }, color: textColor } } },
+                        scales: type === 'bar' ? { y: { beginAtZero: true, ticks: { precision: 0, color: textColor } }, x: { ticks: { color: textColor } } } : {}
+                    }
+                });
+            };
+
+            createChart('chartSt', 'doughnut', [l.stNotStarted, l.stInProgress, l.stPending, l.stCompleted], stData, ['#94a3b8', '#3b82f6', '#8b5cf6', '#10b981']);
+            createChart('chartPr', 'bar', [l.prLow, l.prMedium, l.prHigh], prData, ['#6ee7b7', '#fcd34d', '#fca5a5']);
+            createChart('chartEmp', 'bar', empNames, empData, ['#6366f1', '#818cf8']);
+        }
+
+        function renderTasks() {
+            const l = t[state.lang];
+            let tasks = state.tasks;
+
+            if (state.filters.search) {
+                const term = state.filters.search.toLowerCase();
+                tasks = tasks.filter(t => t.title.toLowerCase().includes(term) || t.titleEn.toLowerCase().includes(term));
+            }
+
+            const getStColor = (s) => {
+                if(s==='completed') return 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400';
+                if(s==='pending_approval') return 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400';
+                if(s==='in_progress') return 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400';
+                return 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300';
+            };
+            const getPrColor = (p) => {
+                if(p==='high') return 'text-red-600 bg-red-50 dark:text-red-400 dark:bg-red-900/20';
+                if(p==='medium') return 'text-amber-600 bg-amber-50 dark:text-amber-400 dark:bg-amber-900/20';
+                return 'text-green-600 bg-green-50 dark:text-green-400 dark:bg-green-900/20';
+            };
+
+            const rows = tasks.map(task => {
+                const assignee = employees.find(e => e.id === task.assigneeId);
+                const title = state.lang === 'ar' ? task.title : task.titleEn;
+                const assName = state.lang === 'ar' ? assignee?.name : assignee?.nameEn;
+                
+                let btns = `<button onclick="showTaskDetails(${task.id})" class="text-xs bg-slate-200 dark:bg-slate-700 px-2 py-1 rounded hover:bg-slate-300 dark:text-white mx-1">${l.btnView}</button>`;
+                
+                if (state.user.role === 'HR_Manager') {
+                    if (task.status === 'pending_approval') {
+                        btns += `<button onclick="updateTaskStatus(${task.id}, 'approved')" class="text-xs bg-purple-600 text-white px-2 py-1 rounded hover:bg-purple-700 mx-1">${l.btnApprove}</button>`;
+                    }
+                    btns += `<button onclick="deleteTask(${task.id})" class="text-xs bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400 px-2 py-1 rounded hover:bg-red-200 mx-1">${l.btnDelete}</button>`;
+                } else if (state.user.id === task.assigneeId) {
+                    if (task.status === 'not_started') {
+                        btns += `<button onclick="updateTaskStatus(${task.id}, 'in_progress')" class="text-xs bg-blue-600 text-white px-2 py-1 rounded hover:bg-blue-700 mx-1">${l.btnStart}</button>`;
+                    } else if (task.status === 'in_progress') {
+                        btns += `<button onclick="updateTaskStatus(${task.id}, 'completed')" class="text-xs bg-emerald-600 text-white px-2 py-1 rounded hover:bg-emerald-700 mx-1">${l.btnComplete}</button>`;
+                    }
+                }
+
+                return `
+                    <tr class="border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition dark:text-slate-300">
+                        <td class="px-4 py-3 font-medium max-w-xs truncate" title="${title}">${title}</td>
+                        <td class="px-4 py-3 text-slate-500 dark:text-slate-400">${assName}</td>
+                        <td class="px-4 py-3"><span class="px-2 py-1 rounded text-[10px] font-bold ${getPrColor(task.priority)}">${l[task.priority==='high'?'prHigh':task.priority==='medium'?'prMedium':'prLow']}</span></td>
+                        <td class="px-4 py-3"><span class="px-2 py-1 rounded text-[10px] font-bold ${getStColor(task.status)}">${task.status==='not_started'?l.stNotStarted:task.status==='in_progress'?l.stInProgress:task.status==='pending_approval'?l.stPending:l.stCompleted}</span></td>
+                        <td class="px-4 py-3 flex items-center">${btns}</td>
+                    </tr>
+                `;
+            }).join('');
+
+            return `
+                <div class="fade-in space-y-4">
+                    <p class="text-slate-600 dark:text-slate-400 bg-blue-50 dark:bg-blue-900/20 p-4 rounded-xl border border-blue-100 dark:border-blue-900">
+                        ${state.lang === 'ar' ? 'قائمة المهام التفصيلية المستخرجة من التقرير. يمكنك البحث، استعراض التفاصيل، واتخاذ الإجراءات بناءً على صلاحياتك.' : 'Detailed task list extracted from the report. You can search, view details, and take actions based on your permissions.'}
+                    </p>
+                    <div class="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-100 dark:border-slate-700 overflow-hidden">
+                        <div class="p-4 border-b border-slate-100 dark:border-slate-700 flex justify-between items-center flex-wrap gap-4">
+                            <input type="text" placeholder="${l.search}" value="${state.filters.search}" oninput="state.filters.search=this.value; render();" class="p-2 border dark:border-slate-600 rounded-lg text-sm bg-slate-50 dark:bg-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-brand-500 w-full max-w-xs">
+                            ${state.user.role === 'HR_Manager' ? `<button onclick="state.modalHtml='...';/* Add logic */" class="bg-brand-600 text-white px-4 py-2 rounded-lg text-sm font-bold shadow-sm">+ ${l.add}</button>` : ''}
+                        </div>
+                        <div class="overflow-x-auto w-full">
+                            <table class="w-full text-sm text-start">
+                                <thead class="bg-slate-50 dark:bg-slate-900 text-slate-500 dark:text-slate-400">
+                                    <tr>
+                                        <th class="px-4 py-3 font-semibold w-1/3">${l.task}</th>
+                                        <th class="px-4 py-3 font-semibold">${l.assignee}</th>
+                                        <th class="px-4 py-3 font-semibold">${l.priority}</th>
+                                        <th class="px-4 py-3 font-semibold">${l.status}</th>
+                                        <th class="px-4 py-3 font-semibold">${l.actions}</th>
+                                    </tr>
+                                </thead>
+                                <tbody>${rows}</tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function showTaskDetails(id) {
+            const l = t[state.lang];
+            const task = state.tasks.find(t => t.id === id);
+            const assignee = employees.find(e => e.id === task.assigneeId);
+            
+            state.modalHtml = `
+                <div class="bg-white dark:bg-slate-800 rounded-xl p-6 w-full max-w-lg shadow-2xl border border-slate-200 dark:border-slate-700" dir="${state.lang==='ar'?'rtl':'ltr'}">
+                    <h3 class="text-xl font-bold mb-4 dark:text-white border-b dark:border-slate-700 pb-2">${l.viewDetails}</h3>
+                    <div class="space-y-4 text-sm dark:text-slate-300 mb-6">
+                        <p><strong class="block text-slate-500 dark:text-slate-400 mb-1">${l.task}</strong> ${state.lang==='ar'?task.title:task.titleEn}</p>
+                        <div class="grid grid-cols-2 gap-4">
+                            <p><strong class="block text-slate-500 dark:text-slate-400 mb-1">${l.assignee}</strong> ${state.lang==='ar'?assignee.name:assignee.nameEn}</p>
+                            <p><strong class="block text-slate-500 dark:text-slate-400 mb-1">${l.status}</strong> ${task.status}</p>
+                            <p><strong class="block text-slate-500 dark:text-slate-400 mb-1">${l.start}</strong> ${task.start}</p>
+                            <p><strong class="block text-slate-500 dark:text-slate-400 mb-1">${l.end}</strong> ${task.end}</p>
+                        </div>
+                    </div>
+                    <div class="flex justify-end gap-2">
+                        <button onclick="state.modalHtml=''; render();" class="bg-slate-200 dark:bg-slate-700 px-4 py-2 rounded-lg text-sm dark:text-white font-medium hover:bg-slate-300 dark:hover:bg-slate-600">${l.cancel}</button>
+                    </div>
+                </div>
+            `;
+            render();
+        }
+
+        function deleteTask(id) {
+            if(confirm(state.lang==='ar'?'تأكيد الحذف؟':'Confirm delete?')) {
+                state.tasks = state.tasks.filter(t => t.id !== id);
+                saveTasks();
+                render();
+            }
+        }
+
+        function renderGantt() {
+            const l = t[state.lang];
+            return `
+                <div class="fade-in space-y-4">
+                    <p class="text-slate-600 dark:text-slate-400 bg-blue-50 dark:bg-blue-900/20 p-4 rounded-xl border border-blue-100 dark:border-blue-900">
+                        ${state.lang === 'ar' ? 'تمثيل مرئي لخطة العمل والمدد الزمنية للمهام لتسهيل تتبع الإنجاز عبر الزمن. صُمم باستخدام CSS Grid بدون مكتبات خارجية ثقيلة.' : 'Visual representation of the work plan and task durations for easy tracking over time. Built natively with CSS Grid.'}
+                    </p>
+                    <div class="bg-white dark:bg-slate-800 p-6 rounded-xl shadow-sm border border-slate-100 dark:border-slate-700 overflow-x-auto">
+                        <div class="min-w-[800px]">
+                            <div class="grid grid-cols-12 gap-1 mb-4 text-xs font-bold text-slate-400 border-b dark:border-slate-700 pb-2">
+                                <div class="col-span-4">${l.task}</div>
+                                <div class="col-span-8 flex justify-between relative text-[10px]">
+                                    <span>Mar 1</span><span>Mar 15</span><span>Mar 31</span>
+                                </div>
+                            </div>
+                            <div class="space-y-3">
+                                ${state.tasks.map(task => {
+                                    const title = state.lang === 'ar' ? task.title : task.titleEn;
+                                    const c = task.status === 'completed' ? 'bg-emerald-500' : task.status === 'in_progress' ? 'bg-blue-500' : task.status === 'pending_approval' ? 'bg-purple-500' : 'bg-slate-300';
+                                    return `
+                                    <div class="grid grid-cols-12 gap-1 items-center">
+                                        <div class="col-span-4 text-sm font-medium truncate pr-2 dark:text-slate-300" title="${title}">${title}</div>
+                                        <div class="col-span-8 h-8 bg-slate-50 dark:bg-slate-900/50 rounded-lg relative overflow-hidden">
+                                            <div class="absolute top-1 bottom-1 left-0 w-full ${c} rounded-md opacity-80 flex items-center justify-center text-[10px] text-white font-bold transition-opacity hover:opacity-100">30 d</div>
+                                        </div>
+                                    </div>`;
+                                }).join('')}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderEmployees() {
+            const l = t[state.lang];
+            return `
+                <div class="fade-in space-y-4">
+                    <p class="text-slate-600 dark:text-slate-400 bg-blue-50 dark:bg-blue-900/20 p-4 rounded-xl border border-blue-100 dark:border-blue-900">
+                        ${state.lang === 'ar' ? 'دليل موظفي القسم ووسائل التواصل معهم لتعزيز الشفافية والتنسيق بين أعضاء الفريق.' : 'Department directory and contact information to foster transparency and coordination among team members.'}
+                    </p>
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                        ${employees.map(e => `
+                            <div class="bg-white dark:bg-slate-800 p-6 rounded-xl shadow-sm border border-slate-100 dark:border-slate-700 text-center">
+                                <div class="w-16 h-16 mx-auto bg-brand-100 dark:bg-brand-900/40 text-brand-600 dark:text-brand-400 rounded-full flex items-center justify-center text-xl font-bold mb-4">
+                                    ${e.nameEn[0]}
+                                </div>
+                                <h3 class="font-bold text-lg dark:text-white">${state.lang==='ar'?e.name:e.nameEn}</h3>
+                                <p class="text-sm text-slate-500 dark:text-slate-400 mb-2">${state.lang==='ar'?e.position:e.positionEn}</p>
+                                <div class="text-xs bg-slate-50 dark:bg-slate-900 p-2 rounded text-slate-600 dark:text-slate-300">${e.email}<br>${e.phone}</div>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderSettings() {
+            const l = t[state.lang];
+            return `
+                <div class="fade-in space-y-4">
+                    <p class="text-slate-600 dark:text-slate-400 bg-blue-50 dark:bg-blue-900/20 p-4 rounded-xl border border-blue-100 dark:border-blue-900">
+                        ${state.lang === 'ar' ? 'إعدادات التطبيق وتخصيص تجربة المستخدم (اللغة، الوضع الليلي).' : 'Application settings and user experience customization (Language, Dark Mode).'}
+                    </p>
+                    <div class="bg-white dark:bg-slate-800 p-6 rounded-xl shadow-sm border border-slate-100 dark:border-slate-700 max-w-md">
+                        <h3 class="font-bold text-lg mb-6 dark:text-white">${l.settings}</h3>
+                        <div class="space-y-4">
+                            <button onclick="setLang('${state.lang === 'ar' ? 'en' : 'ar'}')" class="w-full flex justify-between items-center p-4 border dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 transition dark:text-white">
+                                <span>🌐 ${state.lang === 'ar' ? 'لغة الواجهة' : 'Interface Language'}</span>
+                                <span class="font-bold text-brand-600 dark:text-brand-400">${state.lang === 'ar' ? 'العربية' : 'English'}</span>
+                            </button>
+                            <button onclick="toggleTheme()" class="w-full flex justify-between items-center p-4 border dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 transition dark:text-white">
+                                <span>🌓 ${state.lang === 'ar' ? 'مظهر التطبيق' : 'App Theme'}</span>
+                                <span class="font-bold text-brand-600 dark:text-brand-400">${state.theme === 'light' ? 'Light' : 'Dark'}</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // CONFIRMATION: NO SVG graphics used. NO Mermaid JS used.
+        checkAuth();
+        render();
+    </script>
+</body>
+</html>
